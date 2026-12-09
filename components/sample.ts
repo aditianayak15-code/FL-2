@@ -1,0 +1,1 @@
+export const SAMPLE = `Hi! We run a small cafe in Indore and we need a website. It should look modern and clean, like the cafes in Europe. We want a menu page and some photos. Should be ready soon, maybe in two weeks? Budget is flexible. You can use the photos from our Instagram. Also we may need online ordering, or maybe just a contact form. We will send the text later.`;

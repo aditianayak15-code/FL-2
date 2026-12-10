@@ -25,19 +25,73 @@ export const compareReplySchema = z.object({
 
 export type CompareReply = z.infer<typeof compareReplySchema>;
 
-/** Read JSON out of a model reply, tolerating ```json fences. */
+/** Split a reply into its complete top-level JSON objects. */
+function jsonObjects(text: string): string[] {
+  const found: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === "{") {
+      if (depth === 0) start = i;
+      depth += 1;
+    } else if (char === "}" && depth > 0) {
+      depth -= 1;
+      if (depth === 0 && start >= 0) {
+        found.push(text.slice(start, i + 1));
+        start = -1;
+      }
+    }
+  }
+
+  return found;
+}
+
+/**
+ * Read JSON out of a model reply. Tolerates ```json fences, trailing prose and
+ * a repeated answer: when every object holds a decisions list, they are merged
+ * once per id, so the first good answer is kept.
+ */
 export function parseJsonLoose(raw: string): unknown {
   let text = raw.trim();
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) text = fence[1].trim();
 
-  const firstBrace = text.indexOf("{");
-  const lastBrace = text.lastIndexOf("}");
-  if (firstBrace > 0 || lastBrace < text.length - 1) {
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      text = text.slice(firstBrace, lastBrace + 1);
+  const objects = jsonObjects(text);
+  if (objects.length === 0) return JSON.parse(text);
+  if (objects.length === 1) return JSON.parse(objects[0]);
+
+  const parsed = objects.map((object) => {
+    try {
+      return JSON.parse(object) as { decisions?: Array<{ id?: string }> };
+    } catch {
+      return null;
     }
+  });
+
+  if (parsed.every((entry) => entry && Array.isArray(entry.decisions))) {
+    const seen = new Set<string>();
+    const decisions: Array<{ id?: string }> = [];
+    for (const entry of parsed) {
+      for (const decision of entry!.decisions ?? []) {
+        const id = typeof decision.id === "string" ? decision.id : "";
+        if (id && seen.has(id)) continue;
+        if (id) seen.add(id);
+        decisions.push(decision);
+      }
+    }
+    return { decisions };
   }
 
-  return JSON.parse(text);
+  return parsed.find(Boolean) ?? JSON.parse(objects[0]);
 }

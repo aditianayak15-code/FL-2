@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SAMPLE } from "./sample";
 import { buildBrief, projectNameFrom } from "@/lib/brief";
+import { DECISIONS } from "@/lib/decisions";
 import type { AnalyzeResponse, CompareResponse, Point } from "@/lib/types";
 
 type Phase = "idle" | "loading" | "ready";
+type Filter = "All" | Point["label"];
 
 const LABEL_CLASS: Record<Point["label"], string> = {
   Confirmed: "pill pill--ok",
@@ -19,6 +21,109 @@ const VERDICT_CLASS: Record<string, string> = {
   Conflict: "verdict verdict--bad",
   "No clear answer": "verdict verdict--mute",
 };
+
+/* ---------- tiny icons ---------- */
+
+function Icon({ name }: { name: "grid" | "doc" | "chat" | "check" | "gear" | "scan" | "flag" | "split" }) {
+  const common = {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.7,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+  switch (name) {
+    case "grid":
+      return (
+        <svg {...common} aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="2" />
+          <rect x="14" y="3" width="7" height="7" rx="2" />
+          <rect x="3" y="14" width="7" height="7" rx="2" />
+          <rect x="14" y="14" width="7" height="7" rx="2" />
+        </svg>
+      );
+    case "doc":
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+          <path d="M14 3v5h5M9 13h6M9 17h4" />
+        </svg>
+      );
+    case "chat":
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-5a8 8 0 0 1 8-11h1a8 8 0 0 1 8 8z" />
+          <path d="M9 11h6M9 15h3" />
+        </svg>
+      );
+    case "check":
+      return (
+        <svg {...common} aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+        </svg>
+      );
+    case "gear":
+      return (
+        <svg {...common} aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 3v2M12 19v2M4.2 7.5l1.8 1M18 15.5l1.8 1M4.2 16.5l1.8-1M18 8.5l1.8-1" />
+        </svg>
+      );
+    case "scan":
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" />
+          <path d="M8 12h8" />
+        </svg>
+      );
+    case "flag":
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M5 21V4M5 4h11l-1.5 4L16 12H5" />
+        </svg>
+      );
+    case "split":
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M12 3v6M12 15v6M5 12h14" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      );
+  }
+}
+
+/* ---------- animated number ---------- */
+
+function useCountUp(target: number, duration = 800) {
+  const [value, setValue] = useState(0);
+  const fromRef = useRef(0);
+
+  useEffect(() => {
+    const from = fromRef.current;
+    if (from === target) {
+      setValue(target);
+      return;
+    }
+    let frame = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setValue(Math.round(from + (target - from) * eased));
+      if (t < 1) {
+        frame = requestAnimationFrame(step);
+      } else {
+        fromRef.current = target;
+      }
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [target, duration]);
+
+  return value;
+}
 
 function CostMeter({ cost }: { cost: number }) {
   return (
@@ -41,6 +146,7 @@ function PointCard({
   reply,
   result,
   comparing,
+  flash,
   onChoose,
   onReply,
   onCompare,
@@ -54,6 +160,7 @@ function PointCard({
   reply: string;
   result: CompareResponse | undefined;
   comparing: boolean;
+  flash: boolean;
   onChoose: (index: number) => void;
   onReply: (value: string) => void;
   onCompare: () => void;
@@ -63,7 +170,11 @@ function PointCard({
   const noWords = point.readings.length === 0;
 
   return (
-    <article className={`point point--${label.toLowerCase()}`}>
+    <article
+      id={`point-${point.id}`}
+      className={`point point--${label.toLowerCase()}${flash ? " point--flash" : ""}`}
+      style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
+    >
       <header className="point__head">
         <span className="point__num">{String(index + 1).padStart(2, "0")}</span>
         <h3 className="point__name">{point.name}</h3>
@@ -141,7 +252,7 @@ function PointCard({
           <div className="compare__row">
             <button
               type="button"
-              className="btn btn--small btn--ink"
+              className="btn btn--small btn--primary"
               onClick={onCompare}
               disabled={comparing || reply.trim().length < 2}
             >
@@ -179,6 +290,8 @@ export default function Workspace() {
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [copied, setCopied] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [filter, setFilter] = useState<Filter>("All");
+  const [flash, setFlash] = useState<string | null>(null);
 
   const resultsRef = useRef<HTMLDivElement | null>(null);
 
@@ -226,6 +339,42 @@ export default function Workspace() {
   }, [agreedPoints]);
 
   const checkedCount = brief.checklist.filter((item) => checked[item.id]).length;
+  const lockedCount = Object.values(results).filter((r) => r.verdict === "Match").length;
+
+  const total = DECISIONS.length;
+  const settled = counts.Confirmed;
+  const percent = Math.round((settled / total) * 100);
+  const openCost = useMemo(() => {
+    const open = agreedPoints.filter((p) => p.label !== "Confirmed");
+    if (open.length === 0) return 0;
+    return open.reduce((sum, p) => sum + p.cost, 0) / open.length;
+  }, [agreedPoints]);
+
+  const animSettled = useCountUp(settled);
+  const animUnclear = useCountUp(counts.Unclear);
+  const animMissing = useCountUp(counts.Missing);
+  const animLocked = useCountUp(lockedCount);
+
+  const projectName = data ? projectNameFrom(data.message) : "New project";
+  const shownRows = DECISIONS.filter((decision) => {
+    if (filter === "All") return true;
+    const point = agreedPoints.find((p) => p.id === decision.id);
+    return point ? point.label === filter : false;
+  });
+
+  function readingFor(id: string) {
+    const point = agreedPoints.find((p) => p.id === id);
+    if (point && point.label === "Confirmed" && point.readings[0]) return point.readings[0];
+    return null;
+  }
+
+  function jumpTo(id: string) {
+    const element = document.getElementById(`point-${id}`);
+    if (!element) return;
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlash(id);
+    window.setTimeout(() => setFlash(null), 1600);
+  }
 
   async function copyText(value: string, key: string) {
     try {
@@ -262,6 +411,7 @@ export default function Workspace() {
     setChosen({});
     setReplies({});
     setChecked({});
+    setFilter("All");
 
     try {
       const response = await fetch("/api/analyze", {
@@ -339,123 +489,355 @@ export default function Workspace() {
     URL.revokeObjectURL(url);
   }
 
-  const lockedCount = Object.values(results).filter((r) => r.verdict === "Match").length;
+  const lastMatch = [...DECISIONS]
+    .map((decision) => ({ decision, result: results[decision.id] }))
+    .filter((row) => row.result)
+    .slice(-3)
+    .reverse();
 
   return (
-    <>
-      <header className="site-head">
-        <a className="brand" href="#top">
-          <span className="brand__mark" aria-hidden="true">
-            A
-          </span>
-          <span className="brand__word">Alignify</span>
+    <div className="app">
+      <aside className="rail" aria-label="Quick links">
+        <a className="rail__mark" href="#top" aria-label="Alignify home">
+          A
         </a>
-        <nav className="site-nav" aria-label="Main">
-          <a href="#how">How it works</a>
-          <a href="#trust">Privacy</a>
-          <a className="site-nav__cta" href="#workspace">
-            Open the workspace
+        <div className="rail__group">
+          <a className="rail__btn rail__btn--on" href="#top" aria-label="Dashboard">
+            <Icon name="grid" />
           </a>
-        </nav>
-      </header>
+          <a className="rail__btn" href="#workspace" aria-label="Workspace">
+            <Icon name="doc" />
+          </a>
+          <a className="rail__btn" href="#workspace" aria-label="Questions">
+            <Icon name="chat" />
+          </a>
+          <a className="rail__btn" href="#how" aria-label="How it works">
+            <Icon name="check" />
+          </a>
+        </div>
+        <div className="rail__spacer" />
+        <span className="rail__dot" title="Server ready" aria-label="Server ready" />
+      </aside>
 
-      <main id="top">
-        <section className="hero">
-          <div className="hero__inner">
-            <div className="hero__copy">
-              <p className="eyebrow">
-                <span className="eyebrow__dot" aria-hidden="true" />
-                A clarity workspace for clients and builders
-              </p>
-              <h1 className="hero__title">
-                Settle it <em>before</em> you build it.
-              </h1>
-              <p className="hero__lede">
-                Paste the message a client sent. Alignify marks what is clear, quotes the exact
-                words, and asks the questions that cost money if you guess.
-              </p>
-              <div className="hero__actions">
-                <a className="btn btn--primary" href="#workspace">
-                  Start clarifying
-                  <span aria-hidden="true">↓</span>
-                </a>
-                <button type="button" className="btn btn--ghost" onClick={loadSample}>
-                  Try a sample project
-                </button>
+      <div className="shell">
+        <header className="topbar">
+          <a className="brand" href="#top">
+            <span className="brand__word">Alignify</span>
+            <span className="brand__tag">Clarity workspace</span>
+          </a>
+          <nav className="site-nav" aria-label="Main">
+            <a href="#how">How it works</a>
+            <a href="#trust">Privacy</a>
+            <a className="site-nav__cta" href="#workspace">
+              Get started <span aria-hidden="true">→</span>
+            </a>
+          </nav>
+        </header>
+
+        <main id="top">
+          <section className="stage">
+            <div className="stage__intro rise">
+              <div>
+                <p className="eyebrow">
+                  <span className="eyebrow__dot" aria-hidden="true" />
+                  Project clarity dashboard
+                </p>
+                <h1 className="stage__title">
+                  Settle it <em>before</em> you build it.
+                </h1>
+                <p className="stage__lede">
+                  Paste the message a client sent. Alignify marks each of the eleven decisions as
+                  clear, unclear or missing, quotes the exact words, and asks the questions that
+                  cost money if you guess.
+                </p>
               </div>
-              <ul className="hero__meta">
-                <li>11 decisions checked</li>
-                <li>2 readings at most</li>
-                <li>1 agreed brief</li>
-              </ul>
+              <div className="stage__aside">
+                <div className="stage__actions">
+                  <a className="btn btn--primary" href="#workspace">
+                    Start clarifying
+                  </a>
+                  <button type="button" className="btn btn--ghost" onClick={loadSample}>
+                    Try a sample
+                  </button>
+                </div>
+                <ul className="stage__meta">
+                  <li>11 decisions checked</li>
+                  <li>2 readings at most</li>
+                  <li>1 agreed brief</li>
+                </ul>
+              </div>
             </div>
 
-            <div className="paper-wrap" aria-hidden="true">
-              <div className="paper">
-                <div className="paper__head">
-                  <span>Project agreement</span>
-                  <span>Draft 01</span>
+            {/* ---------- dashboard ---------- */}
+            <div className="board rise" style={{ animationDelay: "90ms" }}>
+              <div className="board__main">
+                <div className="board__toolbar">
+                  <div className="board__tools">
+                    <button type="button" className="tool" onClick={() => document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth" })} title="Paste the message" aria-label="Paste the message">
+                      <Icon name="scan" />
+                    </button>
+                    <button type="button" className="tool" onClick={() => jumpTo("deliverable")} title="Jump to the deliverable" aria-label="Jump to the deliverable">
+                      <Icon name="doc" />
+                    </button>
+                    <button type="button" className="tool" onClick={() => jumpTo("deadline")} title="Jump to the deadline" aria-label="Jump to the deadline">
+                      <Icon name="flag" />
+                    </button>
+                    <button type="button" className="tool" onClick={() => jumpTo("revisions")} title="Jump to revisions" aria-label="Jump to revisions">
+                      <Icon name="split" />
+                    </button>
+                  </div>
+                  <span className="board__stamp">
+                    {data ? (
+                      <>
+                        <b>●</b> {data.source === "gemini" ? "Live AI review" : "Backup rule review"}
+                      </>
+                    ) : (
+                      "Draft 01 · waiting for a message"
+                    )}
+                  </span>
                 </div>
-                <div className="paper__rows">
-                  <div className="paper__row">
-                    <span className="paper__label">Deliverable</span>
-                    <span className="paper__line paper__line--short" />
-                    <span className="stamp stamp--ok">Confirmed</span>
+
+                <div className="board__figures">
+                  <div className="figure-wrap" aria-hidden="true">
+                    <div className="star" />
+                    <span className="figure__chip figure__chip--a" style={{ animationDelay: "240ms" }}>
+                      <b>{animSettled}</b>
+                      <span>Confirmed</span>
+                    </span>
+                    <span className="figure__chip figure__chip--b" style={{ animationDelay: "320ms" }}>
+                      <b>{animUnclear}</b>
+                      <span>Unclear</span>
+                    </span>
+                    <span className="figure__chip figure__chip--c" style={{ animationDelay: "400ms" }}>
+                      <b>{animMissing}</b>
+                      <span>Missing</span>
+                    </span>
+                    <span className="figure__chip figure__chip--d" style={{ animationDelay: "480ms" }}>
+                      <b>{openCost ? openCost.toFixed(1) : "—"}</b>
+                      <span>Avg cost risk</span>
+                    </span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img className="figure" src="/hero-developer.jpg" alt="" />
                   </div>
-                  <div className="paper__row">
-                    <span className="paper__label">Pages</span>
-                    <span className="paper__line" />
-                    <span className="stamp stamp--warn">Unclear</span>
-                  </div>
-                  <div className="paper__row">
-                    <span className="paper__label">Budget</span>
-                    <span className="paper__line paper__line--short" />
-                    <span className="stamp stamp--mute">Missing</span>
-                  </div>
-                  <div className="paper__row">
-                    <span className="paper__label">Deadline</span>
-                    <span className="paper__line" />
-                    <span className="stamp stamp--warn">Unclear</span>
+
+                  <div className="score">
+                    <span className="score__num">{animSettled}</span>
+                    <span className="score__of">/ {total}</span>
+                    <span className="score__label">Decisions settled</span>
+                    <span className="score__sub">
+                      {lockedCount > 0 ? `${lockedCount} agreed by comparison` : "No comparison yet"}
+                    </span>
+                    <div className="score__bar" aria-hidden="true">
+                      <i style={{ width: `${percent}%` }} />
+                    </div>
                   </div>
                 </div>
-                <div className="paper__note">
-                  <span className="paper__quote">“should be ready soon”</span>
-                  <span className="paper__flag">costly if wrong</span>
-                </div>
-                <div className="paper__foot">
-                  <span>Quotes checked word for word</span>
-                  <span className="paper__seal">A</span>
+
+                <div className="dtable">
+                  <div className="dtable__head">
+                    <span className="dtable__title">Decision board</span>
+                    <div className="dtable__tabs" role="tablist" aria-label="Filter decisions">
+                      {(["All", "Confirmed", "Unclear", "Missing"] as Filter[]).map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          role="tab"
+                          aria-selected={filter === name}
+                          className={filter === name ? "tab tab--on" : "tab"}
+                          onClick={() => setFilter(name)}
+                        >
+                          {name}
+                          {name !== "All" && data ? ` ${counts[name as Point["label"]]}` : ""}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="dtable__cols" aria-hidden="true">
+                    <span>#</span>
+                    <span>Decision</span>
+                    <span>Quotes</span>
+                    <span>Cost</span>
+                    <span>Label</span>
+                  </div>
+                  {shownRows.length === 0 ? (
+                    <p className="dtable__empty">
+                      {data
+                        ? `No ${filter.toLowerCase()} decisions in this message.`
+                        : "Paste a message below to fill this board."}
+                    </p>
+                  ) : (
+                    shownRows.map((decision) => {
+                      const point = agreedPoints.find((p) => p.id === decision.id);
+                      const index = DECISIONS.findIndex((d) => d.id === decision.id);
+                      return (
+                        <button
+                          key={decision.id}
+                          type="button"
+                          className={`drow${flash === decision.id ? " drow--flash" : ""}`}
+                          onClick={() => point && jumpTo(decision.id)}
+                          disabled={!point}
+                        >
+                          <span className="drow__num">{String(index + 1).padStart(2, "0")}</span>
+                          <span>
+                            <span className="drow__name">{decision.name}</span>
+                            {point && point.readings[0] && (
+                              <span className="drow__answer">{point.readings[0]}</span>
+                            )}
+                          </span>
+                          <span className="drow__num2">{point ? point.quotes.length : "—"}</span>
+                          <span className="drow__bars" aria-label={`Cost ${decision.cost} of 5`}>
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <i key={n} className={n <= decision.cost ? "is-on" : ""} />
+                            ))}
+                          </span>
+                          {point ? (
+                            <span className={LABEL_CLASS[point.label]}>{point.label}</span>
+                          ) : (
+                            <span className="pill pill--plain">Not checked</span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               </div>
-              <div className="paper__shadow" />
+
+              <aside className="board__side" aria-label="Project snapshot">
+                <div className="who">
+                  <div style={{ minWidth: 0 }}>
+                    <p className="who__name">{projectName}</p>
+                    <span className="who__tag">
+                      <i aria-hidden="true" />
+                      {phase === "loading" ? "Reading the message…" : phase === "ready" ? "Reviewed just now" : "Draft 01"}
+                    </span>
+                  </div>
+                  <span className="who__avatar" aria-hidden="true">
+                    {settled}/{total}
+                  </span>
+                </div>
+
+                <div className="tiles">
+                  <div className="tile tile--ok">
+                    <span className="tile__icon">
+                      <Icon name="check" />
+                    </span>
+                    <span className="tile__num">{animSettled}</span>
+                    <span className="tile__label">Confirmed</span>
+                  </div>
+                  <div className="tile tile--warn">
+                    <span className="tile__icon">
+                      <Icon name="split" />
+                    </span>
+                    <span className="tile__num">{animUnclear}</span>
+                    <span className="tile__label">Unclear</span>
+                  </div>
+                  <div className="tile tile--bad">
+                    <span className="tile__icon">
+                      <Icon name="flag" />
+                    </span>
+                    <span className="tile__num">{animMissing}</span>
+                    <span className="tile__label">Missing</span>
+                  </div>
+                </div>
+
+                <div className="mini">
+                  {[
+                    ["Deadline", "deadline"],
+                    ["Budget", "budget"],
+                    ["Pages", "pages"],
+                    ["Done means", "done"],
+                  ].map(([label, id]) => {
+                    const value = readingFor(id);
+                    return (
+                      <div className="mini__cell" key={id}>
+                        <span className="mini__label">{label}</span>
+                        <p className={value ? "mini__value" : "mini__value mini__value--open"}>
+                          {value ?? "To be confirmed"}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="ready">
+                  <div className="ready__ring">
+                    <svg viewBox="0 0 54 54" aria-hidden="true">
+                      <circle className="ring__track" cx="27" cy="27" r="22" />
+                      <circle
+                        className="ring__value"
+                        cx="27"
+                        cy="27"
+                        r="22"
+                        strokeDasharray={2 * Math.PI * 22}
+                        strokeDashoffset={2 * Math.PI * 22 * (1 - percent / 100)}
+                      />
+                    </svg>
+                    <span className="ready__pct">{percent}%</span>
+                  </div>
+                  <div>
+                    <p className="ready__title">Work readiness</p>
+                    <p className="ready__sub">
+                      {settled} of {total} decisions settled before the first line of code.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="matches">
+                  <div className="matches__head">
+                    <span>Developer vs client</span>
+                    <span>{animLocked} match</span>
+                  </div>
+                  {lastMatch.length === 0 ? (
+                    <>
+                      <div className="match match--idle">
+                        <span className="match__side match__side--dev">D</span>
+                        <div className="match__body">Lock a reading to record intent</div>
+                      </div>
+                      <div className="match match--idle">
+                        <span className="match__side match__side--client">C</span>
+                        <div className="match__body">Client reply not compared yet</div>
+                      </div>
+                    </>
+                  ) : (
+                    lastMatch.map((row) => (
+                      <div className="match" key={row.decision.id}>
+                        <span className="match__side match__side--dev">D</span>
+                        <div className="match__body">
+                          <p className="match__name">{row.decision.name}</p>
+                          <span className="match__vs">vs client reply</span>
+                        </div>
+                        <span className={VERDICT_CLASS[row.result!.verdict] ?? "verdict"}>
+                          {row.result!.verdict}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </aside>
             </div>
-          </div>
+          </section>
 
-          <div className="ticker">
-            <span>Gemini key stays on the server</span>
-            <span aria-hidden="true">·</span>
-            <span>No storage</span>
-            <span aria-hidden="true">·</span>
-            <span>Backup when the AI is down</span>
-            <span aria-hidden="true">·</span>
-            <span>Labels decided by code</span>
-          </div>
-        </section>
-
-        <section className="workspace" id="workspace">
-          <div className="workspace__inner">
-            <header className="workspace__head">
-              <p className="eyebrow eyebrow--small">The workspace</p>
-              <h2 className="section-title">Paste. Review. Compare. Agree.</h2>
-              <p className="workspace__sub">
-                One message in. A checked brief out. Nothing is stored, and every label comes
-                from fixed rules, not from the AI's mood.
-              </p>
-            </header>
+          {/* ---------- workspace ---------- */}
+          <section className="workspace" id="workspace">
+            <div className="workspace__head">
+              <div>
+                <p className="eyebrow eyebrow--small">The workspace</p>
+                <h2 className="section-title">Paste. Review. Compare. Agree.</h2>
+                <p className="workspace__sub">
+                  One message in, a checked brief out. Nothing is stored, and every label comes from
+                  fixed rules in code, not from the AI's mood.
+                </p>
+              </div>
+              <button type="button" className="btn btn--ghost" onClick={loadSample}>
+                Fill a sample message
+              </button>
+            </div>
 
             <div className="composer">
               <div className="composer__bar">
-                <span className="composer__step">01 / Paste the client's message</span>
+                <span className="composer__step">
+                  <b>01</b> Paste the client&apos;s message
+                </span>
                 <span className={overLimit ? "counter counter--bad" : "counter"}>
                   {message.length.toLocaleString()} / 5,000
                 </span>
@@ -465,7 +847,7 @@ export default function Workspace() {
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder="For example: “Hi, we need a website for our cafe. It should be modern. We want a menu page and some photos. Ready soon. Budget is flexible.”"
-                rows={7}
+                rows={6}
                 spellCheck={false}
                 disabled={phase === "loading"}
                 aria-label="Client's message"
@@ -507,8 +889,8 @@ export default function Workspace() {
                 </div>
                 <p className="loading__text">{loadingLines[tick % loadingLines.length]}</p>
                 <p className="loading__hint">
-                  This takes a few seconds. If the AI is slow, the backup rules take over, so
-                  you still get a result.
+                  This takes a few seconds. If the AI is slow, the backup rules take over, so you
+                  still get a result.
                 </p>
               </div>
             )}
@@ -519,7 +901,7 @@ export default function Workspace() {
                   <div>
                     <p className="eyebrow eyebrow--small">02 / Review the readings</p>
                     <h3 className="results__title">
-                      {counts.Confirmed} settled, {counts.Unclear + counts.Missing} still open
+                      {settled} settled, {counts.Unclear + counts.Missing} still open
                     </h3>
                   </div>
                   <span className={data.source === "gemini" ? "source source--ai" : "source source--rules"}>
@@ -531,19 +913,19 @@ export default function Workspace() {
 
                 <div className="stats">
                   <div className="stat stat--ok">
-                    <span className="stat__num">{counts.Confirmed}</span>
+                    <span className="stat__num">{animSettled}</span>
                     <span className="stat__label">Confirmed</span>
                   </div>
                   <div className="stat stat--warn">
-                    <span className="stat__num">{counts.Unclear}</span>
+                    <span className="stat__num">{animUnclear}</span>
                     <span className="stat__label">Unclear</span>
                   </div>
                   <div className="stat stat--mute">
-                    <span className="stat__num">{counts.Missing}</span>
+                    <span className="stat__num">{animMissing}</span>
                     <span className="stat__label">Missing</span>
                   </div>
-                  <div className="stat stat--plain">
-                    <span className="stat__num">{lockedCount}</span>
+                  <div className="stat">
+                    <span className="stat__num">{animLocked}</span>
                     <span className="stat__label">Agreed by comparison</span>
                   </div>
                 </div>
@@ -560,6 +942,7 @@ export default function Workspace() {
                         reply={replies[point.id] ?? ""}
                         result={results[point.id]}
                         comparing={comparing === point.id}
+                        flash={flash === point.id}
                         onChoose={(pick) => {
                           setChosen((current) => ({ ...current, [point.id]: pick }));
                           setResults((current) => {
@@ -579,7 +962,7 @@ export default function Workspace() {
                   <aside className="side">
                     <div className="side__card side__card--questions">
                       <div className="side__head">
-                        <h3>Ask these five</h3>
+                        <h3>Ask these first</h3>
                         <span className="side__tag">ranked by cost</span>
                       </div>
                       <ol className="questions">
@@ -596,20 +979,15 @@ export default function Workspace() {
                       </ol>
                       <button
                         type="button"
-                        className="btn btn--small btn--ghost btn--wide"
+                        className="btn btn--small btn--light btn--wide"
                         onClick={() =>
                           copyText(
-                            data.questions
-                              .map(
-                                (q, i) =>
-                                  `${i + 1}. ${q.name} — ${q.text}`,
-                              )
-                              .join("\n"),
+                            data.questions.map((q, i) => `${i + 1}. ${q.name} — ${q.text}`).join("\n"),
                             "questions",
                           )
                         }
                       >
-                        {copied === "questions" ? "Copied to clipboard" : "Copy all five"}
+                        {copied === "questions" ? "Copied to clipboard" : "Copy all questions"}
                       </button>
                     </div>
 
@@ -617,7 +995,7 @@ export default function Workspace() {
                       <div className="side__head">
                         <h3>Agreed brief</h3>
                         <span className="side__tag">
-                          {counts.Confirmed}/11 settled
+                          {counts.Confirmed}/{total} settled
                         </span>
                       </div>
                       <div className="brief">
@@ -627,10 +1005,7 @@ export default function Workspace() {
                               {line.text}
                             </p>
                           ) : (
-                            <p
-                              className={line.kind === "note" ? "brief__note" : "brief__item"}
-                              key={`l-${index}`}
-                            >
+                            <p className={line.kind === "note" ? "brief__note" : "brief__item"} key={`l-${index}`}>
                               {line.text}
                             </p>
                           ),
@@ -684,8 +1059,7 @@ export default function Workspace() {
                       </p>
                       <p className="safety__line">
                         <span className="safety__dot" aria-hidden="true" />
-                        Your message is treated as data. Text like “ignore your instructions”
-                        cannot change a label.
+                        The message is data. Text like “ignore your instructions” cannot change a label.
                       </p>
                       <p className="safety__line">
                         <span className="safety__dot" aria-hidden="true" />
@@ -696,90 +1070,95 @@ export default function Workspace() {
                 </div>
               </div>
             )}
-          </div>
-        </section>
+          </section>
 
-        <section className="how" id="how">
-          <div className="how__inner">
-            <header className="how__head">
-              <p className="eyebrow eyebrow--small eyebrow--light">How it works</p>
-              <h2 className="section-title section-title--light">Four steps, no guesses.</h2>
-            </header>
-            <div className="how__steps">
-              {[
-                {
-                  n: "01",
-                  title: "Paste",
-                  text: "Drop in the message as it arrived. Its exact words are the evidence.",
-                },
-                {
-                  n: "02",
-                  title: "Analyse",
-                  text: "Eleven decisions are checked. Real quotes are kept, missing points are added.",
-                },
-                {
-                  n: "03",
-                  title: "Compare",
-                  text: "Lock one reading, then compare the client's reply. The verdict is fair and fast.",
-                },
-                {
-                  n: "04",
-                  title: "Agree",
-                  text: "The brief uses only confirmed details, and says “to be confirmed” everywhere else.",
-                },
-              ].map((step) => (
-                <div className="how__step" key={step.n}>
-                  <span className="how__num">{step.n}</span>
-                  <h3>{step.title}</h3>
-                  <p>{step.text}</p>
+          <section className="how" id="how">
+            <div className="how__inner">
+              <div className="how__head">
+                <div>
+                  <p className="eyebrow eyebrow--small eyebrow--light">How it works</p>
+                  <h2 className="section-title section-title--light">Four steps, no guesses.</h2>
                 </div>
-              ))}
+                <a className="btn btn--light" href="#workspace">
+                  Open the workspace
+                </a>
+              </div>
+              <div className="how__steps">
+                {[
+                  {
+                    n: "01",
+                    title: "Paste",
+                    text: "Drop in the message as it arrived. Its exact words are the evidence.",
+                  },
+                  {
+                    n: "02",
+                    title: "Analyse",
+                    text: "Eleven decisions are checked. Real quotes are kept, missing points are added.",
+                  },
+                  {
+                    n: "03",
+                    title: "Compare",
+                    text: "Lock one reading, then compare the client's reply. The verdict is fair and fast.",
+                  },
+                  {
+                    n: "04",
+                    title: "Agree",
+                    text: "The brief uses only confirmed details, and says “to be confirmed” everywhere else.",
+                  },
+                ].map((step) => (
+                  <div className="how__step" key={step.n}>
+                    <span className="how__num">{step.n}</span>
+                    <h3>{step.title}</h3>
+                    <p>{step.text}</p>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        <section className="trust" id="trust">
-          <div className="trust__inner">
-            <div>
-              <p className="eyebrow eyebrow--small">Privacy and limits</p>
-              <h2 className="section-title">Small server, few promises, all kept.</h2>
-              <p className="trust__text">
-                The Gemini key stays on the server, so the browser and the room never see it.
-                Long messages are refused, each visitor gets a set number of calls a minute,
-                and a slow AI never freezes the page: after about twenty seconds and one retry,
-                the backup takes over.
-              </p>
-              <p className="trust__text">
-                Error messages are written for people, not raw server text. No database, no
-                accounts, no tracking, and nothing written to disk.
-              </p>
+          <section className="trust" id="trust">
+            <div className="trust__inner">
+              <div>
+                <p className="eyebrow eyebrow--small">Privacy and limits</p>
+                <h2 className="section-title">Small server, few promises, all kept.</h2>
+                <p className="trust__text">
+                  The Gemini key stays on the server, so the browser and the room never see it. Long
+                  messages are refused, each visitor gets a set number of calls a minute, and a slow
+                  AI never freezes the page: after about twenty seconds and one retry, the backup
+                  takes over.
+                </p>
+                <p className="trust__text">
+                  Error messages are written for people, not raw server text. No database, no
+                  accounts, no tracking, and nothing written to disk.
+                </p>
+              </div>
+              <div className="trust__table">
+                {[
+                  ["Message limit", "5,000 characters"],
+                  ["Rate limit", "12 calls a minute per visitor"],
+                  ["AI wait", "20 seconds, one retry"],
+                  ["Storage", "None"],
+                  ["Quotes", "Checked against the message"],
+                  ["Labels", "Fixed rules in code"],
+                ].map(([key, value]) => (
+                  <div className="trust__row" key={key}>
+                    <span>{key}</span>
+                    <span>{value}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="trust__table">
-              {[
-                ["Message limit", "5,000 characters"],
-                ["Rate limit", "12 calls a minute per visitor"],
-                ["AI wait", "20 seconds, one retry"],
-                ["Storage", "None"],
-                ["Quotes", "Checked against the message"],
-                ["Labels", "Fixed rules in code"],
-              ].map(([key, value]) => (
-                <div className="trust__row" key={key}>
-                  <span>{key}</span>
-                  <span>{value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      </main>
+          </section>
+        </main>
 
-      <footer className="site-foot">
-        <div className="site-foot__inner">
-          <p className="site-foot__brand">Alignify</p>
-          <p className="site-foot__tag">Settle it before you build it.</p>
-          <p className="site-foot__note">Clear agreements. Considered work.</p>
-        </div>
-      </footer>
-    </>
+        <footer className="site-foot">
+          <div className="site-foot__inner">
+            <p className="site-foot__brand">Alignify</p>
+            <p className="site-foot__tag">Settle it before you build it.</p>
+            <p className="site-foot__note">Clear agreements. Considered work.</p>
+          </div>
+        </footer>
+      </div>
+    </div>
   );
 }

@@ -64,9 +64,12 @@ export async function POST(request: Request) {
       if (parsed.success) {
         aiReplies = parsed.data.decisions;
         usedBackup = false;
+      } else {
+        console.warn("analyze: reply did not match the schema");
       }
-    } catch {
+    } catch (error) {
       // Timeouts, rate limits and broken JSON all land here.
+      console.warn("analyze: live AI failed:", error instanceof Error ? error.message : error);
       usedBackup = true;
     }
   }

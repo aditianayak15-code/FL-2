@@ -89,7 +89,14 @@ export function buildBrief(points: Point[], projectName: string): BriefOutput {
 
 /** Pick a short project name from the message, for the brief title. */
 export function projectNameFrom(message: string): string {
-  const first = message.split(/[\n.!?]/)[0]?.trim() ?? "";
-  if (first.length >= 8 && first.length <= 70) return first;
-  return "Project";
+  const parts = message
+    .split(/[\n.!?]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  const pick = parts.find((part) => part.length >= 8 && part.length <= 70);
+  if (pick) return pick;
+
+  const first = parts[0] ?? "";
+  return first.length > 70 ? `${first.slice(0, 67).trim()}…` : "Project";
 }

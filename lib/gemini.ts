@@ -1,5 +1,7 @@
 const TIMEOUT_MS = 20_000;
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+/** The lite models reject thinkingConfig, so only send it when the model takes it. */
+const ACCEPTS_THINKING = !MODEL.includes("lite");
 
 export class GeminiError extends Error {}
 
@@ -32,7 +34,7 @@ async function requestOnce(system: string, prompt: string, timeoutMs: number): P
           temperature: 0.2,
           maxOutputTokens: 4096,
           responseMimeType: "application/json",
-          thinkingConfig: { thinkingBudget: 0 },
+          ...(ACCEPTS_THINKING ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
         safetySettings: [],
       }),

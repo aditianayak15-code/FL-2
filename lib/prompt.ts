@@ -16,8 +16,11 @@ export const ANALYZE_SYSTEM = [
   "   readings when the words allow more than one answer. Give no reading when the",
   "   point is absent, even if you could guess it.",
   "6. Never guess a number, date, price or deliverable. Guessing is a failure.",
-  "7. List vague words you see, for example 'soon', 'modern', 'reasonable'.",
-  "8. Reply with JSON only. No prose, no markdown.",
+  "7. Keep each doubt in the one decision it belongs to. If the client is unsure",
+  "   about online ordering, say so under integrations only. Do not let it change",
+  "   the deliverable reading.",
+  "8. List vague words you see, for example 'soon', 'modern', 'reasonable'.",
+  "9. Reply with JSON only. No prose, no markdown.",
 ].join("\n");
 
 export function buildAnalyzePrompt(message: string): string {

@@ -304,10 +304,3 @@ export function backupReview(message: string): RuleReply[] {
   return out;
 }
 
-export function extractVagueWords(message: string): string[] {
-  return Array.from(new Set(vagueIn(message)));
-}
-
-export function hasSignal(message: string): boolean {
-  return has(message, /\w{3,}/);
-}

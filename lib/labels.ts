@@ -17,10 +17,3 @@ export function labelFor(readings: string[], quotes: QuoteHit[]): Label {
   return "Unclear";
 }
 
-export const LABEL_ORDER: Label[] = ["Confirmed", "Unclear", "Missing"];
-
-export function countLabels(labels: Label[]): Record<Label, number> {
-  const counts: Record<Label, number> = { Confirmed: 0, Unclear: 0, Missing: 0 };
-  for (const label of labels) counts[label] += 1;
-  return counts;
-}

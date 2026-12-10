@@ -101,11 +101,3 @@ export const DECISIONS: Decision[] = [
     hint: "payment, booking, login, whatsapp, instagram, crm, forms",
   },
 ];
-
-export const DECISION_BY_ID: Record<string, Decision> = Object.fromEntries(
-  DECISIONS.map((d) => [d.id, d]),
-);
-
-export function isDecisionId(value: string): value is DecisionId {
-  return Object.prototype.hasOwnProperty.call(DECISION_BY_ID, value);
-}
